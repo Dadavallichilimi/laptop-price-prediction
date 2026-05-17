@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Laptop Price Predictor</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<style>
+  body { background: #0f172a; color: #e2e8f0; font-family: 'Segoe UI', sans-serif; }
+  .glass { background: rgba(255,255,255,0.05); backdrop-filter: blur(10px); border: 1px solid rgba(255,255,255,0.1); }
+  .gradient-text { background: linear-gradient(135deg, #38bdf8, #818cf8); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+  select, input[type=range] { background: #1e293b; color: #e2e8f0; border: 1px solid #334155; border-radius: 8px; padding: 8px 12px; width: 100%; outline: none; }
+  select:focus { border-color: #38bdf8; }
+  input[type=range] { padding: 4px; accent-color: #38bdf8; }
+  .btn-primary { background: linear-gradient(135deg, #38bdf8, #818cf8); color: white; border: none; border-radius: 12px; padding: 14px 32px; font-size: 16px; font-weight: 600; cursor: pointer; width: 100%; transition: opacity 0.2s; }
+  .btn-primary:hover { opacity: 0.85; }
+  .stat-card { border-radius: 16px; padding: 20px; text-align: center; }
+  .result-hidden { display: none; }
+  .tag { display: inline-block; padding: 4px 14px; border-radius: 20px; font-size: 13px; font-weight: 600; }
+  .tag-budget    { background: #064e3b; color: #6ee7b7; }
+  .tag-midrange  { background: #1e3a5f; color: #93c5fd; }
+  .tag-premium   { background: #451a03; color: #fcd34d; }
+  .tag-flagship  { background: #4c0519; color: #fda4af; }
+  nav a { padding: 8px 18px; border-radius: 8px; font-size: 14px; font-weight: 500; transition: background 0.2s; }
+  nav a:hover { background: rgba(255,255,255,0.1); }
+  nav a.active { background: rgba(56,189,248,0.15); color: #38bdf8; }
+  .spinner { display: none; width: 24px; height: 24px; border: 3px solid rgba(255,255,255,0.3); border-top-color: white; border-radius: 50%; animation: spin 0.8s linear infinite; margin: 0 auto; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+
+<!-- Navbar -->
+<nav class="glass sticky top-0 z-50 flex items-center justify-between px-8 py-4 mb-8">
+  <div class="flex items-center gap-3">
+    <span style="font-size:28px;">🖥️</span>
+    <span class="text-xl font-bold gradient-text">Laptop Price Predictor</span>
+  </div>
+  <div class="flex gap-2">
+    <a href="/" class="active text-slate-300">🏠 Predict</a>
+    <a href="/dashboard" class="text-slate-400">📊 Dashboard</a>
+  </div>
+</nav>
+
+<!-- Hero Stats -->
+<div class="max-w-6xl mx-auto px-6 mb-10">
+  <div class="text-center mb-8">
+    <h1 class="text-4xl font-bold gradient-text mb-2">ML-Powered Laptop Price Predictor</h1>
+    <p class="text-slate-400">Enter laptop specs below — our <strong class="text-sky-400">{{ best }}</strong> model (R²={{ best_r2 }}) predicts the price instantly</p>
+  </div>
+  <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-10">
+    <div class="glass stat-card">
+      <div class="text-3xl font-bold text-sky-400">{{ total }}</div>
+      <div class="text-slate-400 text-sm mt-1">Laptops in dataset</div>
+    </div>
+    <div class="glass stat-card">
+      <div class="text-3xl font-bold text-emerald-400">{{ best_r2 }}</div>
+      <div class="text-slate-400 text-sm mt-1">Best R² score</div>
+    </div>
+    <div class="glass stat-card">
+      <div class="text-3xl font-bold text-violet-400">₹{{ '{:,.0f}'.format(mean_p) }}</div>
+      <div class="text-slate-400 text-sm mt-1">Average price</div>
+    </div>
+    <div class="glass stat-card">
+      <div class="text-3xl font-bold text-amber-400">5</div>
+      <div class="text-slate-400 text-sm mt-1">ML models trained</div>
+    </div>
+  </div>
+
+  <!-- Main Grid -->
+  <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+
+    <!-- Form -->
+    <div class="glass rounded-2xl p-6">
+      <h2 class="text-xl font-semibold mb-6 text-sky-300">📋 Enter Specifications</h2>
+      <form id="pred-form">
+        <div class="grid grid-cols-2 gap-4 mb-4">
+          <div>
+            <label class="block text-slate-400 text-sm mb-2">Brand</label>
+            <select name="brand">
+              <option>Dell</option><option>HP</option><option>Lenovo</option>
+              <option>Asus</option><option>Acer</option><option>Apple</option>
+              <option>Microsoft</option><option>Razer</option><option>MSI</option><option>Toshiba</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-slate-400 text-sm mb-2">Type</label>
+            <select name="type">
+              <option>Notebook</option><option>Ultrabook</option><option>Gaming</option>
+              <option>Workstation</option><option>Chromebook</option><option>Netbook</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-slate-400 text-sm mb-2">Processor</label>
+            <select name="cpu">
+              <option>Intel Core i5</option><option>Intel Core i7</option><option>Intel Core i9</option>
+              <option>Intel Core i3</option><option>AMD Ryzen 5</option><option>AMD Ryzen 7</option>
+              <option>AMD Ryzen 9</option><option>Apple M1</option><option>Apple M2</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-slate-400 text-sm mb-2">GPU</label>
+            <select name="gpu">
+              <option>Integrated</option><option>Intel Iris Xe</option>
+              <option>NVIDIA GTX 1650</option><option>NVIDIA RTX 3060</option>
+              <option>NVIDIA RTX 3070</option><option>NVIDIA RTX 4060</option>
+              <option>NVIDIA RTX 4070</option><option>AMD Radeon RX 6600</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-slate-400 text-sm mb-2">Operating System</label>
+            <select name="os">
+              <option>Windows</option><option>macOS</option><option>Linux</option><option>Chrome OS</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-slate-400 text-sm mb-2">Storage Type</label>
+            <select name="storage_type">
+              <option>SSD</option><option>HDD</option><option>SSD+HDD</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-slate-400 text-sm mb-2">Resolution</label>
+            <select name="resolution">
+              <option>1920x1080</option><option>2560x1440</option>
+              <option>3840x2160</option><option>2560x1600</option><option>1366x768</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-slate-400 text-sm mb-2">RAM</label>
+            <select name="ram">
+              <option value="8">8 GB</option><option value="16">16 GB</option>
+              <option value="32">32 GB</option><option value="4">4 GB</option><option value="64">64 GB</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-slate-400 text-sm mb-2">Storage</label>
+            <select name="storage">
+              <option value="512">512 GB</option><option value="256">256 GB</option>
+              <option value="1024">1 TB</option><option value="2048">2 TB</option><option value="128">128 GB</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-slate-400 text-sm mb-2">Screen Size</label>
+            <select name="screen">
+              <option value="15.6">15.6"</option><option value="14.0">14.0"</option>
+              <option value="13.3">13.3"</option><option value="17.3">17.3"</option>
+              <option value="16.0">16.0"</option><option value="11.6">11.6"</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="mb-4">
+          <label class="block text-slate-400 text-sm mb-2">Battery Life: <span id="bat-val" class="text-sky-400 font-semibold">10 hrs</span></label>
+          <input type="range" name="battery" min="4" max="20" value="10" oninput="document.getElementById('bat-val').textContent=this.value+' hrs'">
+        </div>
+        <div class="mb-4">
+          <label class="block text-slate-400 text-sm mb-2">Weight: <span id="wt-val" class="text-sky-400 font-semibold">1.8 kg</span></label>
+          <input type="range" name="weight" min="1.0" max="4.0" step="0.1" value="1.8" oninput="document.getElementById('wt-val').textContent=parseFloat(this.value).toFixed(1)+' kg'">
+        </div>
+        <div class="flex gap-6 mb-6">
+          <label class="flex items-center gap-2 text-sm text-slate-300 cursor-pointer">
+            <input type="checkbox" name="touchscreen" value="1" class="w-4 h-4 accent-sky-400"> Touchscreen
+          </label>
+          <label class="flex items-center gap-2 text-sm text-slate-300 cursor-pointer">
+            <input type="checkbox" name="ips" value="1" class="w-4 h-4 accent-sky-400"> IPS Display
+          </label>
+        </div>
+        <button type="submit" class="btn-primary">
+          <span id="btn-text">🔮 Predict Price</span>
+          <div class="spinner" id="spinner"></div>
+        </button>
+      </form>
+    </div>
+
+    <!-- Result Panel -->
+    <div>
+      <!-- Placeholder -->
+      <div id="placeholder" class="glass rounded-2xl p-8 text-center h-full flex flex-col items-center justify-center">
+        <div style="font-size:80px; margin-bottom:16px;">💻</div>
+        <p class="text-slate-400 text-lg">Fill in the specs and click<br><strong class="text-sky-400">Predict Price</strong></p>
+        <p class="text-slate-500 text-sm mt-4">Our ML model will predict the price instantly</p>
+      </div>
+
+      <!-- Result Box -->
+      <div id="result-box" class="result-hidden">
+        <div class="glass rounded-2xl p-8 text-center mb-4">
+          <p class="text-slate-400 text-sm mb-2">Predicted Price</p>
+          <div class="text-6xl font-bold gradient-text mb-2" id="res-price">₹0</div>
+          <div class="text-slate-400 text-sm mb-4" id="res-range">Range: —</div>
+          <span class="tag" id="res-seg">—</span>
+        </div>
+        <div class="glass rounded-2xl p-6 mb-4">
+          <p class="text-slate-400 text-sm mb-4 font-semibold">Model Info</p>
+          <div class="flex justify-between text-sm mb-3">
+            <span class="text-slate-400">Algorithm</span>
+            <span class="text-sky-400 font-semibold" id="res-model">—</span>
+          </div>
+          <div class="flex justify-between text-sm mb-3">
+            <span class="text-slate-400">R² Score</span>
+            <span class="text-emerald-400 font-semibold" id="res-r2">—</span>
+          </div>
+          <div class="flex justify-between text-sm">
+            <span class="text-slate-400">Segment</span>
+            <span class="text-amber-400 font-semibold" id="res-seg2">—</span>
+          </div>
+        </div>
+        <div class="glass rounded-2xl p-6">
+          <canvas id="gauge-chart" height="160"></canvas>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const form = document.getElementById('pred-form');
+form.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  document.getElementById('btn-text').style.display = 'none';
+  document.getElementById('spinner').style.display = 'block';
+
+  const data = new FormData(form);
+  if (!form.querySelector('[name=touchscreen]').checked) data.set('touchscreen', 0);
+  if (!form.querySelector('[name=ips]').checked) data.set('ips', 0);
+
+  const res = await fetch('/predict', { method: 'POST', body: data });
+  const d   = await res.json();
+
+  document.getElementById('btn-text').style.display = 'block';
+  document.getElementById('spinner').style.display = 'none';
+  document.getElementById('placeholder').style.display = 'none';
+  document.getElementById('result-box').style.display = 'block';
+  document.getElementById('result-box').classList.remove('result-hidden');
+
+  document.getElementById('res-price').textContent = '₹' + d.price.toLocaleString('en-IN');
+  document.getElementById('res-range').textContent = `Range: ₹${d.low.toLocaleString('en-IN')} – ₹${d.high.toLocaleString('en-IN')}`;
+  document.getElementById('res-model').textContent = d.model;
+  document.getElementById('res-r2').textContent = d.r2;
+  document.getElementById('res-seg').textContent = d.segment;
+  document.getElementById('res-seg2').textContent = d.segment;
+
+  const segColors = {'Budget':'#10b981','Mid-range':'#38bdf8','Premium':'#f59e0b','Flagship':'#f43f5e'};
+  document.getElementById('res-seg').className = 'tag';
+  document.getElementById('res-seg').style.background = segColors[d.segment] + '22';
+  document.getElementById('res-seg').style.color = segColors[d.segment];
+
+  // Gauge chart
+  if (window.gaugeChart) window.gaugeChart.destroy();
+  const ctx = document.getElementById('gauge-chart').getContext('2d');
+  const pct = Math.min(100, Math.round(d.r2 * 100));
+  window.gaugeChart = new Chart(ctx, {
+    type: 'doughnut',
+    data: { datasets: [{ data: [pct, 100-pct], backgroundColor: ['#38bdf8','#1e293b'], borderWidth: 0, circumference: 180, rotation: 270 }] },
+    options: { cutout: '75%', plugins: { legend:{display:false}, tooltip:{enabled:false},
+      title:{display:true,text:`Model Confidence: ${pct}%`,color:'#94a3b8',font:{size:13}}} }
+  });
+});
+</script>
+</body>
+</html>

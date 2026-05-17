@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Dashboard — Laptop Price Predictor</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<style>
+  body { background: #0f172a; color: #e2e8f0; font-family: 'Segoe UI', sans-serif; }
+  .glass { background: rgba(255,255,255,0.05); backdrop-filter: blur(10px); border: 1px solid rgba(255,255,255,0.1); }
+  .gradient-text { background: linear-gradient(135deg,#38bdf8,#818cf8); -webkit-background-clip:text; -webkit-text-fill-color:transparent; }
+  nav a { padding: 8px 18px; border-radius: 8px; font-size:14px; font-weight:500; transition:background 0.2s; }
+  nav a:hover { background: rgba(255,255,255,0.1); }
+  nav a.active { background: rgba(56,189,248,0.15); color: #38bdf8; }
+  .best-row { background: rgba(56,189,248,0.08); border-left: 3px solid #38bdf8; }
+</style>
+</head>
+<body>
+
+<!-- Navbar -->
+<nav class="glass sticky top-0 z-50 flex items-center justify-between px-8 py-4 mb-8">
+  <div class="flex items-center gap-3">
+    <span style="font-size:28px;">🖥️</span>
+    <span class="text-xl font-bold gradient-text">Laptop Price Predictor</span>
+  </div>
+  <div class="flex gap-2">
+    <a href="/" class="text-slate-400">🏠 Predict</a>
+    <a href="/dashboard" class="active text-slate-300">📊 Dashboard</a>
+  </div>
+</nav>
+
+<div class="max-w-6xl mx-auto px-6 pb-12">
+  <h1 class="text-3xl font-bold gradient-text mb-2">Model Performance Dashboard</h1>
+  <p class="text-slate-400 mb-8">Best model: <strong class="text-sky-400">{{ best_name }}</strong> — R² = {{ best_r2 }}</p>
+
+  <!-- Model Comparison Table -->
+  <div class="glass rounded-2xl p-6 mb-8">
+    <h2 class="text-lg font-semibold text-sky-300 mb-4">🤖 Model Comparison</h2>
+    <div class="overflow-x-auto">
+      <table class="w-full text-sm">
+        <thead>
+          <tr class="text-slate-400 border-b border-slate-700">
+            <th class="text-left py-3 px-4">Model</th>
+            <th class="text-right py-3 px-4">R² Score</th>
+            <th class="text-right py-3 px-4">MAE (₹)</th>
+            <th class="text-right py-3 px-4">RMSE (₹)</th>
+            <th class="text-right py-3 px-4">R² Bar</th>
+          </tr>
+        </thead>
+        <tbody id="model-table"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Charts Row 1 -->
+  <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
+    <div class="glass rounded-2xl p-6">
+      <h2 class="text-lg font-semibold text-sky-300 mb-4">📈 R² Score Comparison</h2>
+      <canvas id="r2-chart" height="220"></canvas>
+    </div>
+    <div class="glass rounded-2xl p-6">
+      <h2 class="text-lg font-semibold text-sky-300 mb-4">💸 MAE Comparison (₹)</h2>
+      <canvas id="mae-chart" height="220"></canvas>
+    </div>
+  </div>
+
+  <!-- Charts Row 2 -->
+  <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
+    <div class="glass rounded-2xl p-6">
+      <h2 class="text-lg font-semibold text-sky-300 mb-4">🎯 Actual vs Predicted</h2>
+      <canvas id="scatter-chart" height="240"></canvas>
+    </div>
+    <div class="glass rounded-2xl p-6">
+      <h2 class="text-lg font-semibold text-sky-300 mb-4">⭐ Feature Importance</h2>
+      <canvas id="feat-chart" height="240"></canvas>
+    </div>
+  </div>
+
+  <!-- Charts Row 3 -->
+  <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+    <div class="glass rounded-2xl p-6">
+      <h2 class="text-lg font-semibold text-sky-300 mb-4">📊 Price Distribution</h2>
+      <canvas id="dist-chart" height="220"></canvas>
+    </div>
+    <div class="glass rounded-2xl p-6">
+      <h2 class="text-lg font-semibold text-sky-300 mb-4">🏷️ Avg Price by Brand</h2>
+      <canvas id="brand-chart" height="220"></canvas>
+    </div>
+  </div>
+</div>
+
+<script>
+const models   = {{ models|safe }};
+const features = {{ features|safe }};
+const priceDist= {{ price_dist|safe }};
+const brandAvg = {{ brand_avg|safe }};
+const scatter  = {{ scatter|safe }};
+const bestName = "{{ best_name }}";
+
+const COLORS = ['#38bdf8','#818cf8','#34d399','#fb923c','#f87171'];
+const gridColor = 'rgba(255,255,255,0.07)';
+const tickColor = '#64748b';
+
+// Table
+const tbody = document.getElementById('model-table');
+models.forEach((m,i) => {
+  const isBest = m.name === bestName;
+  const pct = Math.round(m.r2*100);
+  tbody.innerHTML += `
+    <tr class="${isBest ? 'best-row' : ''} border-b border-slate-800">
+      <td class="py-3 px-4 font-medium ${isBest?'text-sky-400':'text-slate-200'}">
+        ${m.name} ${isBest?'✅':''}
+      </td>
+      <td class="text-right py-3 px-4 font-mono ${isBest?'text-emerald-400':'text-slate-300'}">${m.r2}</td>
+      <td class="text-right py-3 px-4 font-mono text-slate-300">₹${m.mae.toLocaleString('en-IN')}</td>
+      <td class="text-right py-3 px-4 font-mono text-slate-300">₹${m.rmse.toLocaleString('en-IN')}</td>
+      <td class="py-3 px-4" style="min-width:100px">
+        <div style="background:#1e293b;border-radius:4px;height:8px;">
+          <div style="width:${pct}%;background:${COLORS[i]};height:8px;border-radius:4px;"></div>
+        </div>
+      </td>
+    </tr>`;
+});
+
+// R2 Chart
+new Chart(document.getElementById('r2-chart'), {
+  type:'bar',
+  data:{ labels:models.map(m=>m.name.replace(' ','\\n')), datasets:[{
+    data:models.map(m=>m.r2), backgroundColor:COLORS, borderRadius:8, borderSkipped:false
+  }]},
+  options:{ plugins:{legend:{display:false}}, scales:{
+    y:{min:0,max:1,grid:{color:gridColor},ticks:{color:tickColor}},
+    x:{grid:{display:false},ticks:{color:tickColor,font:{size:10}}}
+  }}
+});
+
+// MAE Chart
+new Chart(document.getElementById('mae-chart'), {
+  type:'bar',
+  data:{ labels:models.map(m=>m.name), datasets:[{
+    data:models.map(m=>m.mae), backgroundColor:COLORS, borderRadius:8, borderSkipped:false
+  }]},
+  options:{ plugins:{legend:{display:false}}, scales:{
+    y:{grid:{color:gridColor},ticks:{color:tickColor,callback:v=>'₹'+Math.round(v/1000)+'K'}},
+    x:{grid:{display:false},ticks:{color:tickColor,font:{size:10}}}
+  }}
+});
+
+// Scatter Chart
+new Chart(document.getElementById('scatter-chart'), {
+  type:'scatter',
+  data:{ datasets:[
+    { label:'Predicted vs Actual', data:scatter.actual.map((a,i)=>({x:a,y:scatter.predicted[i]})),
+      backgroundColor:'rgba(56,189,248,0.5)', pointRadius:5 },
+    { label:'Perfect', data:[{x:15000,y:15000},{x:450000,y:450000}],
+      type:'line', borderColor:'#f87171', borderDash:[6,3], pointRadius:0, borderWidth:1.5 }
+  ]},
+  options:{ plugins:{legend:{labels:{color:'#94a3b8'}}},
+    scales:{
+      x:{title:{display:true,text:'Actual (₹)',color:'#64748b'},grid:{color:gridColor},ticks:{color:tickColor,callback:v=>'₹'+Math.round(v/1000)+'K'}},
+      y:{title:{display:true,text:'Predicted (₹)',color:'#64748b'},grid:{color:gridColor},ticks:{color:tickColor,callback:v=>'₹'+Math.round(v/1000)+'K'}}
+    }
+  }
+});
+
+// Feature Importance
+new Chart(document.getElementById('feat-chart'), {
+  type:'bar',
+  data:{ labels:features.map(f=>f.feature), datasets:[{
+    data:features.map(f=>f.importance), backgroundColor:'rgba(129,140,248,0.8)', borderRadius:6, borderSkipped:false
+  }]},
+  options:{ indexAxis:'y', plugins:{legend:{display:false}},
+    scales:{
+      x:{grid:{color:gridColor},ticks:{color:tickColor,callback:v=>v+'%'}},
+      y:{grid:{display:false},ticks:{color:tickColor,font:{size:11}}}
+    }
+  }
+});
+
+// Price Distribution
+new Chart(document.getElementById('dist-chart'), {
+  type:'bar',
+  data:{ labels:Object.keys(priceDist), datasets:[{
+    data:Object.values(priceDist),
+    backgroundColor:['#34d399','#38bdf8','#818cf8','#fb923c','#f59e0b','#f87171','#e11d48'],
+    borderRadius:8, borderSkipped:false
+  }]},
+  options:{ plugins:{legend:{display:false}},
+    scales:{
+      y:{grid:{color:gridColor},ticks:{color:tickColor}},
+      x:{grid:{display:false},ticks:{color:tickColor}}
+    }
+  }
+});
+
+// Brand Avg Price
+const brandNames = Object.keys(brandAvg).sort((a,b)=>brandAvg[b]-brandAvg[a]);
+new Chart(document.getElementById('brand-chart'), {
+  type:'bar',
+  data:{ labels:brandNames, datasets:[{
+    data:brandNames.map(b=>brandAvg[b]),
+    backgroundColor:'rgba(56,189,248,0.7)', borderRadius:8, borderSkipped:false
+  }]},
+  options:{ plugins:{legend:{display:false}},
+    scales:{
+      y:{grid:{color:gridColor},ticks:{color:tickColor,callback:v=>'₹'+Math.round(v/1000)+'K'}},
+      x:{grid:{display:false},ticks:{color:tickColor}}
+    }
+  }
+});
+</script>
+</body>
+</html>
